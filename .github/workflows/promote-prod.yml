@@ -1,0 +1,87 @@
+name: Promote CSV editor to prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to promote. Leave blank to take whatever is deployed in nprod.
+        required: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  IMAGE: ghcr.io/integratedyouthservices/csv-editor
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v1
+        id: app-token
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: integratedyouthservices
+          repositories: |
+            iys-prj-collab-988-atlas-nprod
+            iys-prj-collab-988-atlas-prod
+
+      - name: Check out nprod
+        if: inputs.tag == ''
+        uses: actions/checkout@v4
+        with:
+          repository: integratedyouthservices/iys-prj-collab-988-atlas-nprod
+          token: ${{ steps.app-token.outputs.token }}
+          path: source
+
+      - name: Resolve the tag to promote
+        id: meta
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            LINE=$(grep -E '^csv_editor_image[[:space:]]*=' source/infra.auto.tfvars) || {
+              echo "csv_editor_image not found in nprod"; exit 1; }
+            TAG="${LINE##*:}"
+            TAG="${TAG%\"}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Promoting ${TAG} to prod" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Confirm the image exists
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker manifest inspect "${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}" > /dev/null
+
+      - name: Check out prod
+        uses: actions/checkout@v4
+        with:
+          repository: integratedyouthservices/iys-prj-collab-988-atlas-prod
+          token: ${{ steps.app-token.outputs.token }}
+          path: dest
+
+      - name: Update the image and open a pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          cd dest
+          NEW="ghcr.io/integratedyouthservices/csv-editor:${TAG}"
+          sed -i -E "s|^(csv_editor_image[[:space:]]*=[[:space:]]*\").*(\")|\1${NEW}\2|" infra.auto.tfvars
+          grep -q "${NEW}" infra.auto.tfvars || {
+            echo "infra.auto.tfvars was not updated, check the line format"; exit 1; }
+          if git diff --quiet; then
+            echo "prod is already on ${TAG}, nothing to do"
+            exit 0
+          fi
+          BRANCH="promote-csv-editor-prod-${TAG}"
+          git config user.name "iys-atlas-ci"
+          git config user.email "iys-atlas-ci@camh.ca"
+          git checkout -b "$BRANCH"
+          git commit -am "Promote CSV editor to ${TAG} in prod"
+          git push origin "$BRANCH"
+          gh pr create --repo integratedyouthservices/iys-prj-collab-988-atlas-prod --base main \
+            --title "Promote CSV editor to ${TAG}" \
+            --body "Promoting \`${TAG}\` from nprod into prod, triggered by @${{ github.actor }}."
