@@ -14,7 +14,7 @@ You can also point the app at a different config file entirely by setting the en
 app:        # titles shown in the UI
 auth:       # WHICH identity provider + its settings
 storage:    # WHERE the data lives + its settings
-dataset:    # display name + the 17 column definitions (editors + validation)
+dataset:    # display name + the 18 column definitions (editors + validation)
 ```
 
 ---
@@ -193,7 +193,7 @@ gcloud auth application-default login   # or GOOGLE_APPLICATION_CREDENTIALS
 
 - **`bucket` and `change_log.project` come from the environment, and are required.** `bucket_env`/`project_env` name an env var (`GCS_BUCKET`, `CHANGE_LOG_PROJECT`) — same `<key>_env` convention as the auth block. The reason is deployment: those two values are the only per-environment difference between non-prod and prod, so one container image can be promoted by changing env vars instead of rebuilding. **There is intentionally no inline `bucket:`/`project:` fallback** — an unset variable stops the app at startup with an error naming it, rather than silently pointing a prod deployment at the non-prod bucket. (Adding an inline value back *would* make it a fallback: the env var wins when non-empty, the inline value is used otherwise. Every `<key>_env` in this block works that way.)
 - Every read/write moves through an in-memory buffer only (`blob.download_as_bytes()` / `blob.upload_from_string()`) — never a local temp file, so there's nothing left open or half-written if something fails partway through. A GCS object write is a single atomic PUT: readers never see a partial object.
-- `change_log` is **required** — the table must already exist with the dataset's 17 data columns plus `change_id`, `change_state` (`before`/`after`), `change_type` (`insert`/`update`/`delete`), `changed_by`, `changed_at`. See the README's "Audit / change log" section for exactly how rows are built.
+- `change_log` is **required** — the table must already exist with the dataset's 18 data columns plus `change_id`, `change_state` (`before`/`after`), `change_type` (`insert`/`update`/`delete`), `changed_by`, `changed_at`. See the README's "Audit / change log" section for exactly how rows are built.
 - **Write order is audit-first**, unlike `local_csv`/`bigquery` above: the change-log write happens *before* the parquet write on every publish. If the parquet write then fails, the app surfaces a distinct blocking error rather than silently leaving the data unwritten while the log says otherwise — see the README for why this ordering was chosen.
 - Supports the app's CSV **Import** feature (`supports_import = True`): an imported file fully replaces the parquet object. The change log records the *diff* against what's published, matched on `dataset.identity_columns` — updates, inserts and deletes, not one `insert` per row.
 - Supports **adding and deleting rows** in the editor: the object is rewritten wholesale on every publish anyway, so a row add or delete costs no more than a cell edit and lands in the same atomic PUT. `local_parquet` (the on-disk twin used for development) behaves identically.
@@ -211,12 +211,12 @@ Same pattern as auth: subclass `StorageProvider` (`providers/storage/base.py` do
 dataset:
   display_name: resources.csv   # shown in the toolbar and publish dialog
   identity_columns:             # composite key for change-log row matching
-    - name
-    - address
-    - city_town
-    - province_territory
+    - site
+    - street_address
+    - city
+    - province
   columns:                      # ORDER HERE = column order in the grid
-    - name: service_category
+    - name: service_sk
       ...
 ```
 
@@ -251,19 +251,19 @@ A composite natural key identifying a row across two versions of the dataset, fo
 
 ### The two validation severities (important)
 
-- **Amber warning** — a `required` column left blank. Shown inline in review (⚠), counted in the summary ("· 2 required cells blank"), but **publish stays enabled**. This is deliberate: the source data has blanks today (e.g. 11 blank `phone_1`).
+- **Amber warning** — a `required` column left blank. Shown inline in review (⚠), counted in the summary ("· 2 required cells blank"), but **publish stays enabled**. This is deliberate: the source data has blanks today (e.g. 8 blank `telephone`).
 - **Red error** — any format/type failure: value not in an enum's `options`, float out of `min`/`max` or not numeric, `regex` mismatch, over `max_length`. **Any red error disables Publish.**
 
 ### Recipes
 
-**Add a value to a dropdown** (e.g. a 10th service category):
+**Add a value to a dropdown** (e.g. a 5th translation status):
 ```yaml
-- name: service_category
+- name: Status
   type: enum
   options:
-    - "211 and Other Resource Databases"
-    # ... existing 8 ...
-    - "New Category Name"        # ← just add the line
+    - "To do"
+    # ... existing 3 ...
+    - "New Status Name"          # ← just add the line
 ```
 
 **Make an optional column required** (flags blanks, doesn't block):
@@ -274,7 +274,7 @@ A composite natural key identifying a row across two versions of the dataset, fo
 
 **Add a format rule** to a free-text column:
 ```yaml
-- name: phone_1
+- name: telephone
   regex: "^[0-9()+\\- ]+$"
   regex_hint: "digits, spaces, and ()+- only"
 ```

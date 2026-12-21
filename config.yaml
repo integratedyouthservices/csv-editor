@@ -94,7 +94,7 @@ storage:
     bucket_env: GCS_BUCKET
     blob_path: collaborator_988_raw/raw_crisis_988_data/geo_coded_988_data.parquet
     id_column: null           # null → use file row order as the row id
-    # Change-log audit trail (BigQuery). Same 17 columns as the dataset,
+    # Change-log audit trail (BigQuery). Same 18 columns as the dataset,
     # plus change_id/change_state/change_type/changed_by/changed_at — see
     # core/audit.py. Written BEFORE the parquet write on every publish.
     change_log:
@@ -123,56 +123,43 @@ dataset:
   # identify a service, not ones that describe it. Remove/empty the list to go
   # back to logging every imported row as an insert.
   identity_columns:
-    - name
-    - address
-    - city_town
-    - province_territory
+    - site
+    - street_address
+    - city
+    - province
   columns:
     # Editor type per column: text | textarea | enum | float
     # required-but-blank cells are flagged (amber) but do NOT block
     # publish; format/type failures DO block publish.
-    - name: service_category
-      label: SERVICE_CATEGORY
+    #
+    # Names and order mirror the header row of "9-8-8 Atlas - Back End
+    # Resource Translation Template.xlsx" exactly -- including the capital
+    # and the space in `Status` / `Translator comments`. The columns that
+    # template added (service_sk, services_offered_fr,
+    # contact_details_display, coverage_area_fr, is_active, Status,
+    # Translator comments) are all optional: no `required`, so a blank is
+    # never flagged.
+
+    # Surrogate key (64-char hash) assigned upstream. Optional, so a row
+    # added in the editor can leave it blank.
+    - name: service_sk
+      label: SERVICE_SK
+      type: text
+
+    - name: site
+      label: SITE
+      type: text
+      required: true
+
+    - name: province
+      label: PROVINCE
       type: enum
       required: true
-      options:
-        - "211 and Other Resource Databases"
-        - "811 and Health Information"
-        - "Child Protection Services"
-        - "Crisis Lines: International"
-        - "Crisis Lines: Local"
-        - "Crisis Lines: National"
-        - "Crisis Lines: Provincial/Territorial"
-        - "Mobile Crisis Teams"
-        - "Poison Control"
-
-    - name: name
-      label: NAME
-      type: text
-      required: true
-
-    - name: address
-      label: ADDRESS
-      type: text
-
-    - name: city_town
-      label: CITY_TOWN
-      type: text
-      required: true
-
-    - name: province_territory
-      label: PROVINCE_TERRITORY
-      type: enum
-      required: true
-      # Both spellings are valid in this dataset: the two-letter code is
-      # what the 988 parquet actually stores, the full name is what older
-      # CSV exports use. Codes first so the dropdown matches the data.
-      # CA / DC appear on international (non-Canadian) crisis lines.
+      # Two-letter codes; US-CA / US-DC are the international
+      # (non-Canadian) crisis lines.
       options:
         - "AB"
         - "BC"
-        - "CA"
-        - "DC"
         - "MB"
         - "NB"
         - "NL"
@@ -184,19 +171,17 @@ dataset:
         - "QC"
         - "SK"
         - "YT"
-        - Alberta
-        - British Columbia
-        - Manitoba
-        - New Brunswick
-        - Newfoundland and Labrador
-        - Northwest Territories
-        - Nova Scotia
-        - Nunavut
-        - Ontario
-        - Prince Edward Island
-        - Quebec
-        - Saskatchewan
-        - Yukon
+        - "US-CA"
+        - "US-DC"
+
+    - name: street_address
+      label: STREET_ADDRESS
+      type: text
+
+    - name: city
+      label: CITY
+      type: text
+      required: true
 
     - name: postal_code
       label: POSTAL_CODE
@@ -204,47 +189,6 @@ dataset:
       normalize: postal_code        # auto-trim + normalise internal space
       regex: "^[A-Za-z][0-9][A-Za-z] [0-9][A-Za-z][0-9]$"
       regex_hint: "must match A1A 1A1"
-
-    - name: phone_1
-      label: PHONE_1
-      type: text
-      required: true                # blanks flagged, not blocked; mixed
-                                    # formats in the data, so no regex
-
-    - name: phone_2
-      label: PHONE_2
-      type: text
-
-    - name: phone_3
-      label: PHONE_3
-      type: text
-
-    - name: website
-      label: WEBSITE
-      type: text
-      regex: "^https?://.+"
-      regex_hint: "must start with http:// or https://"
-
-    - name: coverage_area
-      label: COVERAGE_AREA
-      type: text
-
-    # 24/7 or per-day list: "Mo 8:00-19:00,Tu 8:00-19:00,..."
-    - name: hours_call
-      label: HOURS_CALL
-      type: text
-
-    - name: hours_sms
-      label: HOURS_SMS
-      type: text
-
-    - name: hours_chat
-      label: HOURS_CHAT
-      type: text
-
-    - name: description
-      label: DESCRIPTION
-      type: textarea
 
     - name: latitude
       label: LATITUDE
@@ -259,3 +203,58 @@ dataset:
       required: true
       min: -180
       max: 180
+
+    - name: services_offered
+      label: SERVICES_OFFERED
+      type: textarea
+
+    - name: services_offered_fr
+      label: SERVICES_OFFERED_FR
+      type: textarea
+
+    # Pipe-separated numbers: "1-800-638-0715|780-427-9485"
+    - name: telephone
+      label: TELEPHONE
+      type: text
+      required: true                # blanks flagged, not blocked; mixed
+                                    # formats in the data, so no regex
+
+    # "Phone: ... | Alt Phone: ... | Phone 3: ..."
+    - name: contact_details_display
+      label: CONTACT_DETAILS_DISPLAY
+      type: text
+
+    - name: coverage_area
+      label: COVERAGE_AREA
+      type: textarea
+
+    - name: coverage_area_fr
+      label: COVERAGE_AREA_FR
+      type: textarea
+
+    - name: website
+      label: WEBSITE
+      type: text
+      regex: "^https?://.+"
+      regex_hint: "must start with http:// or https://"
+
+    - name: is_active
+      label: IS_ACTIVE
+      type: enum
+      options:
+        - "true"
+        - "false"
+
+    # Same list as the template's dropdown on this column.
+    - name: Status
+      label: STATUS
+      type: enum
+      options:
+        - "To do"
+        - "Translated"
+        - "Needs review"
+        - "Question"
+
+    - name: Translator comments
+      label: TRANSLATOR_COMMENTS
+      type: textarea

@@ -113,7 +113,7 @@ The contract is documented in `providers/storage/base.py`: `load()` must return 
 
 ## Columns & validation
 
-The dataset is the 17-column crisis-line / community-resource schema. Everything is config (`dataset.columns` in `config.yaml`); the `type` field is the single source of truth for BOTH the cell editor and validation — see [CONFIG.md](CONFIG.md#4-dataset--columns-editors-and-validation) for the full field reference and recipes.
+The dataset is the 18-column 9-8-8 Atlas resource-translation schema (the header row of "9-8-8 Atlas - Back End Resource Translation Template.xlsx"): `service_sk`, `site`, `province`, `street_address`, `city`, `postal_code`, `latitude`, `longitude`, `services_offered`, `services_offered_fr`, `telephone`, `contact_details_display`, `coverage_area`, `coverage_area_fr`, `website`, `is_active`, `Status`, `Translator comments`. The columns that template introduced (`service_sk`, the two `_fr` columns, `contact_details_display`, `is_active`, `Status`, `Translator comments`) are optional and may be left blank. Everything is config (`dataset.columns` in `config.yaml`); the `type` field is the single source of truth for BOTH the cell editor and validation — see [CONFIG.md](CONFIG.md#4-dataset--columns-editors-and-validation) for the full field reference and recipes.
 
 **Two validation severities**: required-but-blank cells are flagged inline (amber ⚠ "required — currently blank") but do **not** block publish; format/type failures (enum, float range, regex) show red ✗ errors and **do** block publish. All text is whitespace-trimmed on commit. Header glyphs mark types: `*` required · `▾` dropdown · `¶` text area · `#.#` float.
 
@@ -128,7 +128,7 @@ The toolbar's "Export CSV" button re-fetches the dataset **fresh from the storag
 "Import CSV" (disabled if the active storage provider doesn't support it — `local_csv` and `gcs_parquet` do, `bigquery` doesn't) opens a dedicated page:
 
 1. **Upload** a CSV (`.csv` only — enforced by the file picker). If you have unpublished edits, you'll be asked to confirm discarding them first.
-2. **Column check**: the file's columns must exactly match the 17 configured columns — both missing and unexpected columns are rejected, listed by name in plain language.
+2. **Column check**: the file's columns must exactly match the 18 configured columns — both missing and unexpected columns are rejected, listed by name in plain language.
 3. **Validation**: every cell of the whole file is checked against the same rules used everywhere else in the app. The review grid (the same double-click-to-edit grid as the editor) lets you fix small issues inline before publishing, without needing to re-upload.
 4. **Publish**: only enabled once there are zero validation errors. There's no path back to the normal editor from this flow except an explicit "Discard import" — publishing here **fully replaces the dataset**, not a diff/merge against what's there today.
 
@@ -205,7 +205,7 @@ gcloud run deploy 988-data-editor \
 
 Then wire the service to an external HTTPS load balancer with IAP enabled, per the link above — `--no-allow-unauthenticated` alone doesn't set up IAP, it just ensures the Cloud Run URL can't be hit directly outside of it.
 
-Before deploying for real, do a one-time manual check that the real parquet file's and `988_change_log` table's column names match `config.yaml`'s 17 `name:` values exactly — a mismatch surfaces as a `StorageError` on first real read/write, not at config-load time.
+Before deploying for real, do a one-time manual check that the real parquet file's and `988_change_log` table's column names match `config.yaml`'s 18 `name:` values exactly — a mismatch surfaces as a `StorageError` on first real read/write, not at config-load time.
 
 ### Signing in and out
 
