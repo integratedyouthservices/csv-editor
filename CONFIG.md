@@ -14,7 +14,7 @@ You can also point the app at a different config file entirely by setting the en
 app:        # titles shown in the UI
 auth:       # WHICH identity provider + its settings
 storage:    # WHERE the data lives + its settings
-dataset:    # display name + the 18 column definitions (editors + validation)
+dataset:    # display name + the 15 column definitions (editors + validation)
 ```
 
 ---
@@ -193,7 +193,7 @@ gcloud auth application-default login   # or GOOGLE_APPLICATION_CREDENTIALS
 
 - **`bucket` and `change_log.project` come from the environment, and are required.** `bucket_env`/`project_env` name an env var (`GCS_BUCKET`, `CHANGE_LOG_PROJECT`) — same `<key>_env` convention as the auth block. The reason is deployment: those two values are the only per-environment difference between non-prod and prod, so one container image can be promoted by changing env vars instead of rebuilding. **There is intentionally no inline `bucket:`/`project:` fallback** — an unset variable stops the app at startup with an error naming it, rather than silently pointing a prod deployment at the non-prod bucket. (Adding an inline value back *would* make it a fallback: the env var wins when non-empty, the inline value is used otherwise. Every `<key>_env` in this block works that way.)
 - Every read/write moves through an in-memory buffer only (`blob.download_as_bytes()` / `blob.upload_from_string()`) — never a local temp file, so there's nothing left open or half-written if something fails partway through. A GCS object write is a single atomic PUT: readers never see a partial object.
-- `change_log` is **required** — the table must already exist with the dataset's 18 data columns plus `change_id`, `change_state` (`before`/`after`), `change_type` (`insert`/`update`/`delete`), `changed_by`, `changed_at`. See the README's "Audit / change log" section for exactly how rows are built.
+- `change_log` is **required** — the table must already exist with the dataset's 15 data columns plus `change_id`, `change_state` (`before`/`after`), `change_type` (`insert`/`update`/`delete`), `changed_by`, `changed_at`. See the README's "Audit / change log" section for exactly how rows are built.
 - **Write order is audit-first**, unlike `local_csv`/`bigquery` above: the change-log write happens *before* the parquet write on every publish. If the parquet write then fails, the app surfaces a distinct blocking error rather than silently leaving the data unwritten while the log says otherwise — see the README for why this ordering was chosen.
 - Supports the app's CSV **Import** feature (`supports_import = True`): an imported file fully replaces the parquet object. The change log records the *diff* against what's published, matched on `dataset.identity_columns` — updates, inserts and deletes, not one `insert` per row.
 - Supports **adding and deleting rows** in the editor: the object is rewritten wholesale on every publish anyway, so a row add or delete costs no more than a cell edit and lands in the same atomic PUT. `local_parquet` (the on-disk twin used for development) behaves identically.
@@ -256,14 +256,14 @@ A composite natural key identifying a row across two versions of the dataset, fo
 
 ### Recipes
 
-**Add a value to a dropdown** (e.g. a 5th translation status):
+**Add a value to a dropdown** (e.g. another province code):
 ```yaml
-- name: Status
+- name: province
   type: enum
   options:
-    - "To do"
-    # ... existing 3 ...
-    - "New Status Name"          # ← just add the line
+    - "AB"
+    # ... existing 14 ...
+    - "US-NY"                    # ← just add the line
 ```
 
 **Make an optional column required** (flags blanks, doesn't block):

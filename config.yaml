@@ -94,7 +94,7 @@ storage:
     bucket_env: GCS_BUCKET
     blob_path: collaborator_988_raw/raw_crisis_988_data/geo_coded_988_data.parquet
     id_column: null           # null → use file row order as the row id
-    # Change-log audit trail (BigQuery). Same 18 columns as the dataset,
+    # Change-log audit trail (BigQuery). Same 15 columns as the dataset,
     # plus change_id/change_state/change_type/changed_by/changed_at — see
     # core/audit.py. Written BEFORE the parquet write on every publish.
     change_log:
@@ -133,12 +133,11 @@ dataset:
     # publish; format/type failures DO block publish.
     #
     # Names and order mirror the header row of "9-8-8 Atlas - Back End
-    # Resource Translation Template.xlsx" exactly -- including the capital
-    # and the space in `Status` / `Translator comments`. The columns that
-    # template added (service_sk, services_offered_fr,
-    # contact_details_display, coverage_area_fr, is_active, Status,
-    # Translator comments) are all optional: no `required`, so a blank is
-    # never flagged.
+    # Resource Translation Template.xlsx", minus its last three columns
+    # (is_active, Status, Translator comments), which are not part of this
+    # dataset. The columns that template added (service_sk,
+    # services_offered_fr, contact_details_display, coverage_area_fr) are
+    # all optional: no `required`, so a blank is never flagged.
 
     # Surrogate key (64-char hash) assigned upstream. Optional, so a row
     # added in the editor can leave it blank.
@@ -237,24 +236,3 @@ dataset:
       type: text
       regex: "^https?://.+"
       regex_hint: "must start with http:// or https://"
-
-    - name: is_active
-      label: IS_ACTIVE
-      type: enum
-      options:
-        - "true"
-        - "false"
-
-    # Same list as the template's dropdown on this column.
-    - name: Status
-      label: STATUS
-      type: enum
-      options:
-        - "To do"
-        - "Translated"
-        - "Needs review"
-        - "Question"
-
-    - name: Translator comments
-      label: TRANSLATOR_COMMENTS
-      type: textarea
